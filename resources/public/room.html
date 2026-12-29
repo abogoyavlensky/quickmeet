@@ -75,6 +75,7 @@
         <label><span data-i18n>Microphone</span> <select id="mic-select"></select>
           <span id="mic-level" class="level" aria-hidden="true"></span></label>
       </div>
+      <p id="mic-silent" class="notice" role="status" hidden data-i18n>No sound from your microphone. Check it or pick another one.</p>
     </div>
   </section>
 
@@ -490,8 +491,12 @@
     // while a join publishes. If the lobby started over meanwhile (a leave,
     // a lost connection), the track is nobody's any more: it is not
     // restarted again but stopped, so no camera is left running.
+    //
+    // `byHand` is false for the microphone check's own restart: the person
+    // switched nothing, so a failure is not theirs to read about, and the
+    // check goes on instead of starting afresh.
     const SWITCH_FAILED = { video: () => t('Could not switch camera.'), audio: () => t('Could not switch microphone.') };
-    async function switchDevice(kind, options) {
+    async function switchDevice(kind, options, byHand = true) {
       const track = trackOfKind(kind);
       const publishing = lobby.joining && !window.call.joined;
       if (!track || busy[kind] || lobby.switching || publishing || track.isMuted
@@ -520,7 +525,8 @@
       busy[kind] = null;
       drawMedia();
       drawBlur();
-      if (!ok && track === trackOfKind(kind)) {
+      if (byHand && kind === Track.Kind.Audio && !window.call.joined) watchMic();
+      if (!ok && byHand && track === trackOfKind(kind)) {
         if (window.call.joined) flash(SWITCH_FAILED[kind]()); else showError(SWITCH_FAILED[kind]());
       }
       return ok;
@@ -660,13 +666,30 @@
     // A microphone can be on, live, and deliver nothing: Safari on a Mac
     // sometimes captures zeros, and no event says so. So the page looks at
     // the sound itself, ten times a second, and draws its level in the
-    // lobby. `track` is the MediaStreamTrack being read, `source` its node.
-    const MIC_TICK = 100;
-    const micCheck = { ctx: null, analyser: null, samples: null, source: null, track: null, timer: null };
+    // lobby. A microphone silent for five seconds is restarted, once a
+    // check, which is what picking a device by hand does; one that stays
+    // silent is reported until there is a sound.
+    //
+    // Silent is every sample exactly 0: a quiet room is not, a working
+    // microphone has a noise floor. Safari starts with some seconds of
+    // zeros, hence five. Looks are counted, not time, so a throttled tab or
+    // a laptop asleep makes the check slower, never wrong.
+    const MIC_TICK = 100, MIC_SILENT = 50;
+    const micCheck = {
+      ctx: null, analyser: null, samples: null, timer: null,
+      // The MediaStreamTrack being read, and its node.
+      track: null, source: null,
+      // Looks in a row with nothing but zeros; whether the restart is
+      // spent; whether the message is up.
+      zeros: 0, restarted: false, silent: false,
+    };
 
-    // Starts a check. The context is made once and kept: a browser allows a
-    // page only a few. Without Web Audio there is no check and no level.
+    // Starts a check, with a restart to spend. The context is made once and
+    // kept: a browser allows a page only a few. Without Web Audio there is
+    // no check and no level.
     function watchMic() {
+      micCheck.restarted = false;
+      micHeard();
       if (!trackOfKind(Track.Kind.Audio)) { stopMicCheck(); return; }
       if (!micCheck.ctx) {
         try {
@@ -686,6 +709,7 @@
       if (micCheck.source) micCheck.source.disconnect();
       micCheck.source = micCheck.track = null;
       if (micCheck.ctx) micCheck.ctx.suspend().catch(() => {});
+      micHeard();
       drawLevel(null);
     }
     // A browser may hold the context suspended until the person clicks or
@@ -706,13 +730,34 @@
         && !busy.audio && !lobby.switching && !publishing && micCheck.ctx.state === 'running';
     }
 
+    // The count starts over: there was a sound, or nothing to measure.
+    function micHeard() {
+      micCheck.zeros = 0;
+      setMicSilent(false);
+    }
+    function setMicSilent(on) {
+      if (micCheck.silent === on) return;
+      micCheck.silent = on;
+      $('mic-silent').hidden = !on;
+    }
+
+    // The device in use, asked for exactly: the request a picker makes, and
+    // it cannot land on another microphone.
+    function restartMic() {
+      micCheck.restarted = true;
+      micCheck.zeros = 0;
+      const { deviceId } = settingsOf(Track.Kind.Audio);
+      switchDevice(Track.Kind.Audio, deviceId ? { deviceId: { exact: deviceId } } : {}, false);
+    }
+
     function lookAtMic() {
       const track = trackOfKind(Track.Kind.Audio);
-      if (!micMeasurable(track)) { drawLevel(null); return; }
+      if (!micMeasurable(track)) { micHeard(); drawLevel(null); return; }
       // The first look, or a restart gave the track a new capture.
       if (track.mediaStreamTrack !== micCheck.track) {
         if (micCheck.source) micCheck.source.disconnect();
         micCheck.track = track.mediaStreamTrack;
+        micCheck.zeros = 0;
         try {
           micCheck.source = micCheck.ctx.createMediaStreamSource(new MediaStream([micCheck.track]));
           micCheck.source.connect(micCheck.analyser);
@@ -723,6 +768,10 @@
       let sum = 0;
       for (const x of micCheck.samples) sum += x * x;
       drawLevel(Math.sqrt(sum / micCheck.samples.length));
+      if (sum > 0) { micHeard(); return; }
+      micCheck.zeros += 1;
+      if (micCheck.zeros < MIC_SILENT) return;
+      if (micCheck.restarted) setMicSilent(true); else restartMic();
     }
 
     // The level bar: empty at -60 dBFS, full at -10. It is hidden while
