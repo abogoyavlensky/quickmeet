@@ -122,6 +122,7 @@
     const FULL = () => t('This call already has two people in it.');
     const WAITING = () => t('Waiting for the other person.');
     const BUSY = () => t('This room is busy right now.');
+    const NO_SOUND = () => t('No sound from your microphone. Check it or pick another one.');
     // A phone or a tablet, by the browser's own word. Such a device has a
     // front and a back camera to flip between, no screen to share, and
     // routes a headset itself, so it gets no settings panel. Safari on an
@@ -525,7 +526,7 @@
       busy[kind] = null;
       drawMedia();
       drawBlur();
-      if (byHand && kind === Track.Kind.Audio && !window.call.joined) watchMic();
+      if (byHand && kind === Track.Kind.Audio) watchMic();
       if (!ok && byHand && track === trackOfKind(kind)) {
         if (window.call.joined) flash(SWITCH_FAILED[kind]()); else showError(SWITCH_FAILED[kind]());
       }
@@ -674,14 +675,19 @@
     // microphone has a noise floor. Safari starts with some seconds of
     // zeros, hence five. Looks are counted, not time, so a throttled tab or
     // a laptop asleep makes the check slower, never wrong.
-    const MIC_TICK = 100, MIC_SILENT = 50;
+    //
+    // In the lobby the check has no end, the level needs it. In a call it
+    // ends after 20 s of a working microphone, so nothing extra runs
+    // through a whole call.
+    const MIC_TICK = 100, MIC_SILENT = 50, MIC_CALL = 200;
     const micCheck = {
       ctx: null, analyser: null, samples: null, timer: null,
       // The MediaStreamTrack being read, and its node.
       track: null, source: null,
-      // Looks in a row with nothing but zeros; whether the restart is
-      // spent; whether the message is up.
-      zeros: 0, restarted: false, silent: false,
+      // Looks in a row with nothing but zeros; looks with sound left before
+      // a call's check ends; whether the restart is spent; whether the
+      // message is up.
+      zeros: 0, left: 0, restarted: false, silent: false,
     };
 
     // Starts a check, with a restart to spend. The context is made once and
@@ -689,6 +695,7 @@
     // no check and no level.
     function watchMic() {
       micCheck.restarted = false;
+      micCheck.left = MIC_CALL;
       micHeard();
       if (!trackOfKind(Track.Kind.Audio)) { stopMicCheck(); return; }
       if (!micCheck.ctx) {
@@ -702,6 +709,12 @@
       }
       wakeMicCheck();
       if (!micCheck.timer) micCheck.timer = setInterval(lookAtMic, MIC_TICK);
+    }
+    // The other side's sound starts: Safari's voice processing spans the
+    // microphone and the speakers, so the microphone is looked at again. One
+    // already reported is not restarted each time they come back.
+    function checkMicAgain() {
+      if (window.call.joined && !micCheck.silent) watchMic();
     }
     function stopMicCheck() {
       clearInterval(micCheck.timer);
@@ -739,6 +752,8 @@
       if (micCheck.silent === on) return;
       micCheck.silent = on;
       $('mic-silent').hidden = !on;
+      // "Reconnecting…" stays; Reconnected draws the line again.
+      if (window.call.joined && !document.body.classList.contains('reconnecting')) refreshStatus(window.call.room);
     }
 
     // The device in use, asked for exactly: the request a picker makes, and
@@ -768,7 +783,11 @@
       let sum = 0;
       for (const x of micCheck.samples) sum += x * x;
       drawLevel(Math.sqrt(sum / micCheck.samples.length));
-      if (sum > 0) { micHeard(); return; }
+      if (sum > 0) {
+        micHeard();
+        if (window.call.joined && --micCheck.left <= 0) stopMicCheck();
+        return;
+      }
       micCheck.zeros += 1;
       if (micCheck.zeros < MIC_SILENT) return;
       if (micCheck.restarted) setMicSilent(true); else restartMic();
@@ -986,11 +1005,11 @@
 
     // Presence drives the banner, not media: a receive-only participant
     // publishes nothing, and is still someone to talk to. With someone here,
-    // the line says whether we are sharing, which also keeps the controls
-    // (and the way to stop) from fading.
+    // the line says that they cannot hear us, or whether we are sharing,
+    // which also keeps the controls (and the way to stop) from fading.
     function refreshStatus(room) {
       const alone = room.remoteParticipants.size === 0;
-      setStatus(alone ? WAITING() : sharing() ? SHARING() : null, alone);
+      setStatus(alone ? WAITING() : micCheck.silent ? NO_SOUND() : sharing() ? SHARING() : null, alone);
     }
     // The other person is here: their name goes in the bar, the clock runs.
     function arrived(participant) {
@@ -1077,7 +1096,7 @@
         window.call.room = room;
         room.on(RoomEvent.TrackSubscribed, (track, pub, participant) => {
           if (track.kind === Track.Kind.Video) { remoteVideo[remoteSlot(pub)] = track; showRemote(); }
-          if (track.kind === Track.Kind.Audio) { track.attach(); window.call.tracks.audio = track; }
+          if (track.kind === Track.Kind.Audio) { track.attach(); window.call.tracks.audio = track; checkMicAgain(); }
           arrived(participant);
           window.call.remote = nameOf(participant);
         });
@@ -1146,7 +1165,7 @@
         }
         if (removed) throw new Error(BUSY());
         window.call.joined = true;
-        stopMicCheck();
+        watchMic();
         showMic(room.localParticipant.isMicrophoneEnabled);
         showCam(room.localParticipant.isCameraEnabled);
         drawShare();
