@@ -56,7 +56,7 @@
 
         ;; Routing.
         askonomm/ruuter
-        {:git/url "https://git.nmm.ee/asko/ruuter"
+        {:git/url "https://github.com/askonomm/ruuter"
          :git/tag "v2.1.1"}
 
         ;; Password hashing, generated bindings and no shim: a let-go string

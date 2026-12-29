@@ -119,6 +119,7 @@ const RU = {
   "Microphone {n}": "Микрофон {n}",
   "Could not switch camera.": "Не удалось переключить камеру.",
   "Could not switch microphone.": "Не удалось переключить микрофон.",
+  "No sound from your microphone. Check it or pick another one.": "Микрофон не передаёт звук. Проверьте его или выберите другой.",
   "Flip camera": "Перевернуть камеру",
   "Switch camera": "Сменить камеру",
   "Nobody has joined yet.": "Пока никого нет.",
