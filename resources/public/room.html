@@ -47,9 +47,10 @@
   <!-- Before joining: a preview (with the blur button in its corner, so
        the background is hidden before anyone sees it, and the microphone
        and camera buttons at its foot, so either can be off before anyone
-       hears or sees it), who is already there, the devices. Everything
-       but the preview is one block, so a wide screen can set it beside
-       the preview (app.css). -->
+       hears or sees it), who is already there, the devices, with the
+       microphone's level under its picker. Everything but the preview is
+       one block, so a wide screen can set it beside the preview
+       (app.css). -->
   <section id="lobby" class="lobby" hidden>
     <div class="preview">
       <video id="preview" autoplay playsinline muted></video>
@@ -71,7 +72,8 @@
       <p id="error" class="error" hidden></p>
       <div class="devices">
         <label><span data-i18n>Camera</span> <select id="cam-select"></select></label>
-        <label><span data-i18n>Microphone</span> <select id="mic-select"></select></label>
+        <label><span data-i18n>Microphone</span> <select id="mic-select"></select>
+          <span id="mic-level" class="level" aria-hidden="true"></span></label>
       </div>
     </div>
   </section>
@@ -416,7 +418,7 @@
       lobby.switching = null;
       drawMedia();
       drawBlur();
-      lobby.ready = acquireTracks().then(fillDevices).then(restoreBlur);
+      lobby.ready = acquireTracks().then(watchMic).then(fillDevices).then(restoreBlur);
       startPolling();
     }
 
@@ -652,6 +654,86 @@
     }
     function startPolling() { stopPolling(); pollPresence(); lobby.poll = setInterval(pollPresence, 3000); }
     function stopPolling() { if (lobby.poll) clearInterval(lobby.poll); lobby.poll = null; }
+
+    // ---- microphone check -----------------------------------------------
+
+    // A microphone can be on, live, and deliver nothing: Safari on a Mac
+    // sometimes captures zeros, and no event says so. So the page looks at
+    // the sound itself, ten times a second, and draws its level in the
+    // lobby. `track` is the MediaStreamTrack being read, `source` its node.
+    const MIC_TICK = 100;
+    const micCheck = { ctx: null, analyser: null, samples: null, source: null, track: null, timer: null };
+
+    // Starts a check. The context is made once and kept: a browser allows a
+    // page only a few. Without Web Audio there is no check and no level.
+    function watchMic() {
+      if (!trackOfKind(Track.Kind.Audio)) { stopMicCheck(); return; }
+      if (!micCheck.ctx) {
+        try {
+          const ctx = new AudioContext();
+          // 8192 samples are about 170 ms: looks 100 ms apart miss nothing.
+          micCheck.analyser = new AnalyserNode(ctx, { fftSize: 8192 });
+          micCheck.samples = new Float32Array(micCheck.analyser.fftSize);
+          micCheck.ctx = ctx;
+        } catch (e) { return; }
+      }
+      wakeMicCheck();
+      if (!micCheck.timer) micCheck.timer = setInterval(lookAtMic, MIC_TICK);
+    }
+    function stopMicCheck() {
+      clearInterval(micCheck.timer);
+      micCheck.timer = null;
+      if (micCheck.source) micCheck.source.disconnect();
+      micCheck.source = micCheck.track = null;
+      if (micCheck.ctx) micCheck.ctx.suspend().catch(() => {});
+      drawLevel(null);
+    }
+    // A browser may hold the context suspended until the person clicks or
+    // types; until then nothing is measured.
+    function wakeMicCheck() {
+      if (micCheck.ctx && micCheck.ctx.state !== 'running') micCheck.ctx.resume().catch(() => {});
+    }
+    for (const ev of ['click', 'keydown']) {
+      document.addEventListener(ev, () => { if (micCheck.timer) wakeMicCheck(); }, true);
+    }
+
+    // Whether what the track delivers now says anything about the
+    // microphone: not while it is off or being switched, while a join
+    // publishes it, or while the browser's own switch mutes it.
+    function micMeasurable(track) {
+      const publishing = lobby.joining && !window.call.joined;
+      return !!track && !track.isMuted && !track.mediaStreamTrack.muted
+        && !busy.audio && !lobby.switching && !publishing && micCheck.ctx.state === 'running';
+    }
+
+    function lookAtMic() {
+      const track = trackOfKind(Track.Kind.Audio);
+      if (!micMeasurable(track)) { drawLevel(null); return; }
+      // The first look, or a restart gave the track a new capture.
+      if (track.mediaStreamTrack !== micCheck.track) {
+        if (micCheck.source) micCheck.source.disconnect();
+        micCheck.track = track.mediaStreamTrack;
+        try {
+          micCheck.source = micCheck.ctx.createMediaStreamSource(new MediaStream([micCheck.track]));
+          micCheck.source.connect(micCheck.analyser);
+        } catch (e) { stopMicCheck(); }
+        return;
+      }
+      micCheck.analyser.getFloatTimeDomainData(micCheck.samples);
+      let sum = 0;
+      for (const x of micCheck.samples) sum += x * x;
+      drawLevel(Math.sqrt(sum / micCheck.samples.length));
+    }
+
+    // The level bar: empty at -60 dBFS, full at -10. It is hidden while
+    // nothing is measured (null), so an empty bar always means a microphone
+    // that is on and silent.
+    function drawLevel(rms) {
+      const bar = $('mic-level');
+      bar.toggleAttribute('data-on', rms !== null);
+      const db = rms ? 20 * Math.log10(rms) : -Infinity;
+      bar.style.setProperty('--level', Math.min(1, Math.max(0, (db + 60) / 50)).toFixed(2));
+    }
 
     // ---- blur -----------------------------------------------------------
 
@@ -1015,6 +1097,7 @@
         }
         if (removed) throw new Error(BUSY());
         window.call.joined = true;
+        stopMicCheck();
         showMic(room.localParticipant.isMicrophoneEnabled);
         showCam(room.localParticipant.isCameraEnabled);
         drawShare();

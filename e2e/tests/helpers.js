@@ -156,6 +156,41 @@ export const twoCameras = ({ backFails = false, backDelay = 0 } = {}) => async c
   }, { backFails, backDelay });
 };
 
+// A microphone that can be dead: a live track of nothing but zeros, as
+// Safari on a Mac sometimes captures. Every request for audio gets a steady
+// tone in place of the fake device's beeps, under the device's own id; the
+// first `dead` requests get it at a gain of 0. The page has
+// `window.fakeMic`: `asks`, how many times audio was asked for, and
+// `silence()`, which turns the capture in use to zeros.
+export const fakeMic = ({ dead = 0 } = {}) => async context => {
+  await context.addInitScript(dead => {
+    let gain = null;
+    window.fakeMic = { asks: 0, silence: () => { gain.gain.value = 0; } };
+    const devices = navigator.mediaDevices;
+    const real = devices.getUserMedia.bind(devices);
+    devices.getUserMedia = async constraints => {
+      const stream = await real(constraints);
+      const [mic] = stream.getAudioTracks();
+      if (!mic) return stream;
+      const { deviceId } = mic.getSettings();
+      stream.removeTrack(mic);
+      mic.stop();
+      const ctx = new AudioContext();
+      const tone = ctx.createOscillator(), out = ctx.createMediaStreamDestination();
+      gain = ctx.createGain();
+      gain.gain.value = window.fakeMic.asks < dead ? 0 : 0.5;
+      window.fakeMic.asks += 1;
+      tone.connect(gain).connect(out);
+      tone.start();
+      const [track] = out.stream.getAudioTracks();
+      const settings = track.getSettings.bind(track);
+      track.getSettings = () => ({ ...settings(), deviceId });
+      stream.addTrack(track);
+      return stream;
+    };
+  }, dead);
+};
+
 // Held upright, and a webcam's 4:3.
 export const tallCamera = canvasMedia('user', 360, 640);
 export const webcam = canvasMedia('user', 640, 480);

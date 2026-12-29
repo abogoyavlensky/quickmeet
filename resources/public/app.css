@@ -156,7 +156,12 @@ body.rear-camera .preview video, body.rear-camera .tile.self video { transform: 
 /* Who is there is the lobby's one piece of news, so it is its heading. */
 #presence { font-size: 20px; font-weight: 500; letter-spacing: -0.01em; min-height: 30px; }
 .join-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; }
-.devices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.devices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 10px; }
+/* The microphone's level (`--level`, 0 to 1). It keeps its place while
+   nothing is measured, so the page does not move. */
+.level { display: block; height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; visibility: hidden; }
+.level[data-on] { visibility: visible; }
+.level::before { content: ''; display: block; height: 100%; background: var(--call); transform: scaleX(var(--level, 0)); transform-origin: left; transition: transform .1s linear; }
 .lobby-side { display: grid; gap: 16px; }
 
 /* In a call the page is the stage. The bar lies over its top edge and
@@ -286,4 +291,5 @@ body:not(.waiting) #invite { display: none; }
 @media (prefers-reduced-motion: reduce) {
   .immersive .bar, .immersive .controls, .immersive .tile.self button { transition: none; }
   #blur-preview[data-busy]::after, #blur[data-busy]::after { animation: none; }
+  .level::before { transition: none; }
 }
