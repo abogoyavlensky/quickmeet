@@ -4,6 +4,8 @@
 
 **Goal:** The room page notices a microphone that delivers nothing but digital silence, restarts it once by itself and says so if that did not help; the lobby shows the microphone's level, so a dead or wrong microphone is seen before the call.
 
+**Status: completed 2026-12-29**
+
 **Tech Stack:** Plain JavaScript and CSS in `resources/public/room.html`, `resources/public/app.css` and `resources/public/i18n.js`; Web Audio (`AnalyserNode`); livekit-client 2.22.3 (vendored; `LocalTrack.restartTrack`); Playwright via `lgx e2e`. No server change.
 
 ---
@@ -241,31 +243,31 @@ Work on a branch, `silent-microphone-check`, not on master.
 - Modify: `e2e/tests/helpers.js`
 - Create: `e2e/tests/microphone.spec.js`
 
-- [ ] **Step 1: Add the `fakeMic` helper** as described under Testing.
+- [x] **Step 1: Add the `fakeMic` helper** as described under Testing.
 
-- [ ] **Step 2: Write the failing tests** ("the lobby" describe)
+- [x] **Step 2: Write the failing tests** ("the lobby" describe)
   - *The level follows the microphone:* with `fakeMic()`, `#mic-level` is
     visible and its `--level` goes above 0.5; after `fakeMic.silence()` it
     falls to 0 and the bar stays visible.
   - *No level while the microphone is off:* click `#mic-preview`, the bar
     is hidden; click again, it is visible.
 
-- [ ] **Step 3: Run them to see them fail**
+- [x] **Step 3: Run them to see them fail**
   Run: `lgx build && (cd e2e && npx playwright test microphone)`
   Expected: FAIL, `#mic-level` not found.
 
-- [ ] **Step 4: Implement**
+- [x] **Step 4: Implement**
   The markup and CSS of the bar. The `micCheck` object, `watchMic()`,
   `stopMicCheck()`, and `lookAtMic()` steps 1 to 3 (the zeros come in
   Task 2). Call `watchMic()` in `startLobby`'s chain right after
   `acquireTracks()`. Resume on `click` and `keydown`. Leave the call for
   Task 3: until then, stop the check when `joined` becomes true.
 
-- [ ] **Step 5: Run the tests, and the lobby's neighbours**
+- [x] **Step 5: Run the tests, and the lobby's neighbours**
   Run: `lgx build && (cd e2e && npx playwright test microphone lobby mobile camera)`
   Expected: PASS
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
   `git commit -m "Lobby: the microphone's level under its picker"`
 
 ### Task 2: A silent microphone in the lobby restarts once
@@ -275,7 +277,7 @@ Work on a branch, `silent-microphone-check`, not on master.
 - Modify: `resources/public/i18n.js`
 - Modify: `e2e/tests/microphone.spec.js`
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
   - *A dead microphone is restarted, and nothing is said:* `fakeMic({
     dead: 1 })`; `asks` becomes 2, the level goes above 0.5, `#mic-silent`
     is hidden, and `asks` is still 2 after another 6 s.
@@ -287,21 +289,21 @@ Work on a branch, `silent-microphone-check`, not on master.
     is hidden.
   - *A working one is left alone:* `fakeMic()`; after 7 s `asks` is 1.
 
-- [ ] **Step 2: Run them to see them fail**
+- [x] **Step 2: Run them to see them fail**
   Run: `lgx build && (cd e2e && npx playwright test microphone)`
   Expected: the first two FAIL (`asks` stays 1).
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
   `lookAtMic()` steps 4 and 5, `setMicSilent()` (the lobby half), the
   `#mic-silent` line, `byHand` in `switchDevice`, `watchMic()` after a
   switch of the microphone by hand. The Russian: "Микрофон не передаёт
   звук. Проверьте его или выберите другой."
 
-- [ ] **Step 4: Run the tests and the sentence check**
+- [x] **Step 4: Run the tests and the sentence check**
   Run: `lgx build && (cd e2e && npx playwright test microphone lobby camera i18n) && lgx i18n-check`
   Expected: PASS, no sentence listed
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
   `git commit -m "Lobby: a silent microphone is restarted once, then reported"`
 
 ### Task 3: The same in a call
@@ -310,7 +312,7 @@ Work on a branch, `silent-microphone-check`, not on master.
 - Modify: `resources/public/room.html`
 - Modify: `e2e/tests/microphone.spec.js`
 
-- [ ] **Step 1: Write the failing tests** ("in a call" describe; alice
+- [x] **Step 1: Write the failing tests** ("in a call" describe; alice
   joins with `fakeMic()`, bob without)
   - *It dies after joining: restarted, then reported.* `silence()`;
     alice's `asks` becomes 2 and bob's inbound audio packets keep growing.
@@ -320,21 +322,21 @@ Work on a branch, `silent-microphone-check`, not on master.
     `micCheck.ctx.state` is `running`; within 30 s it is `suspended`, and
     `asks` is 1.
 
-- [ ] **Step 2: Run them to see them fail**
+- [x] **Step 2: Run them to see them fail**
   Run: `lgx build && (cd e2e && npx playwright test microphone)`
   Expected: both new tests FAIL: `asks` stays 1, and the context is
   already `suspended` when bob arrives.
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
   Replace Task 1's stop on join with `watchMic()`; call it again on
   `TrackSubscribed` of audio when joined and `micCheck.silent` is false; the `left` count-down; the case
   in `refreshStatus` and the call half of `setMicSilent()`.
 
-- [ ] **Step 4: Run everything**
+- [x] **Step 4: Run everything**
   Run: `lgx e2e && lgx test && lgx i18n-check`
   Expected: PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
   `git commit -m "Call: a silent microphone is restarted once, then reported"`
 
 ### Task 4: Docs
@@ -344,7 +346,7 @@ Work on a branch, `silent-microphone-check`, not on master.
 - Modify: `docs/ROADMAP.md`
 - Modify: `docs/plans/2026-12-29-1202-silent-microphone-check.md`
 
-- [ ] **Step 1: KNOWLEDGE**, beside the other capture facts, each marked
+- [x] **Step 1: KNOWLEDGE**, beside the other capture facts, each marked
   with how it is known:
   - Read in WebKit's source on 2026-12-29: Safari has no microphone with
     the id `default` and tries the system default first; it captures
@@ -355,14 +357,38 @@ Work on a branch, `silent-microphone-check`, not on master.
   - Verified in Chromium: `restartTrack` with an exact id that does not
     exist leaves the track `ended`; muted tracks read exact zeros.
 
-- [ ] **Step 2: ROADMAP**, a "Done" entry under "After v1": what the check
+- [x] **Step 2: ROADMAP**, a "Done" entry under "After v1": what the check
   does, and that the fault it is for has not been reproduced. To try on
   the Mac: Safari with the built-in microphone, with AirPods, and with an
   iPhone nearby; does the bar move, and is a dead start repaired without
   touching the picker?
 
-- [ ] **Step 3: Mark this plan completed**, with a short summary of what
+- [x] **Step 3: Mark this plan completed**, with a short summary of what
   differed from it.
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
   `git commit -m "Docs: the silent microphone check"`
+
+---
+
+## Completion summary
+
+Built as designed: the level bar in the lobby, one automatic restart after
+5 s of exact zeros, the message if that did not help, and the same check
+early in a call. Eight browser tests in `e2e/tests/microphone.spec.js`.
+Not tried in Safari or on a Mac: whether this repairs the real fault is
+open.
+
+Verification: `lgx test` and `lgx i18n-check` pass. The browser suite ran
+with `--fully-parallel`: 89 passed, and 3 blur specs timed out on a machine
+at a load of 23. Run alone with one worker those 3 pass, on this branch and
+on master alike.
+
+Deviations: none that change the design. A microphone whose restart failed
+is `ended` and still counts as silent, on purpose, so it ends in the
+message (a review suggested leaving it out).
+
+What the plan could have specified better: that a test must wait for the
+message to be visible before it reads its text (the sentence is in the
+markup all along), and for the other side's audio before it silences a
+microphone in a call.

@@ -340,6 +340,16 @@ in host mode. Two phones on different networks held a call there. See
   while the room was empty. Two concerns: a leaked link used by strangers on
   the instance's bandwidth, and members using someone else's room as their
   own.
+- Done 2026-12-29: the silent microphone check
+  (`docs/plans/2026-12-29-1202-silent-microphone-check.md`). The lobby
+  shows the microphone's level under its picker. A microphone that
+  delivers nothing but zeros for five seconds, in the lobby or early in a
+  call, is restarted once, and reported if it stays silent. It is meant
+  for a fault seen on a Mac, probably in Safari: the other side hears
+  nothing until a microphone is picked by hand. That fault has not been
+  reproduced and its cause is a guess. To try on the Mac, in Safari with
+  the built-in microphone, with AirPods and with an iPhone nearby: does
+  the level move, and does a silent start repair itself?
 - Mobile: LiveKit's Swift, Kotlin and React Native SDKs talk to the same
   SFU and the same token endpoint. The PWA above covers phones without
   any of that.

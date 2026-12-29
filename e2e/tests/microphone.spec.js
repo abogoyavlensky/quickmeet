@@ -96,6 +96,8 @@ test.describe('in a call', () => {
     const { page: alice } = await joinAs(browser, contexts, roomUrl, 'alice', { init: fakeMic() });
     const { page: bob } = await joinAs(browser, contexts, roomUrl, 'bob');
     await expect.poll(() => remoteOf(alice)).toBe('bob');
+    // Bob's audio starts a fresh check, so it has to be here first.
+    await expect.poll(() => packetsOf(alice)).toBeGreaterThan(0);
 
     await silence(alice);
     await expect.poll(() => asksOf(alice)).toBe(2);

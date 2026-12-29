@@ -154,6 +154,21 @@ Verified 2026-09-29, for the two-person rule:
   - `track.getSourceTrackSettings()` reads the capture's own settings
     (`deviceId`, `facingMode`); with blur on, `mediaStreamTrack` is the
     processed track and says nothing of the device.
+- Safari's microphone, read in WebKit's source on 2026-12-29 and not tried
+  on a Mac: there is no device with the id `default`, and the system's
+  default is tried first; while echo cancellation is on (the default) it
+  captures through Apple's voice-processing unit (`CoreAudioCaptureUnit`);
+  its watchdog (`verifyIsCapturing`) checks that buffers arrive, not that
+  they hold sound; it does not support `voiceIsolation`, which
+  livekit-client asks for. Another project measured about 2.5 s of exact
+  zeros from a live track at the start of a capture
+  (https://github.com/SkillfulAgents/Gamut/pull/2283). So a microphone can
+  be live and silent with no event: the room page reads the samples
+  (`micCheck` in `room.html`).
+- Verified 2026-12-29 in headless Chromium: a muted or a dead microphone
+  reads exact zeros through an `AnalyserNode`, the fake device's beeps are
+  never more than 0.5 s apart, and `restartTrack` with an exact id that
+  does not exist rejects and leaves the track `ended`.
 - Safari on iPadOS sends a Mac user agent and has no `userAgentData`; a
   touch screen (`navigator.maxTouchPoints > 1`) is what tells it from a
   Mac. From compatibility data, not tried on a device.
@@ -271,6 +286,11 @@ built binary, run by `lgx e2e` (2026-09-27).
   change (2026-10-16). Check the build printed `built ...` first. The
   mise Go is at `~/.local/share/mise/installs/go/1.27.1/bin`; put it on
   `PATH` by hand.
+- Playwright 1.56 refuses to install its browser on Ubuntu 26.04;
+  `PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64` for the install and
+  the runs gets past it. The blur specs draw in software and time out on
+  a loaded machine: rerun them alone with `--workers=1` before believing
+  a failure (2026-12-29).
 - The first `lgx run` or `lgx test` after a change to the Go coord set
   builds a new runtime: a minute or more with a cold Go module cache,
   seconds when warm. Later runs are cache hits.
