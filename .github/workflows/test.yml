@@ -18,7 +18,9 @@ concurrency:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    # Not ubuntu-latest, which is 26.04 now: the pinned Playwright (1.56) does
+    # not install there. Go back when e2e/package.json has one that does.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
